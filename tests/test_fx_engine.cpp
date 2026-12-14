@@ -52,7 +52,87 @@ Run play(FxEngine& e, Source& src, int blocks, bool on = true)
     return r;
 }
 
+/* The engine's CUTOFF for LP/HP FILTER that puts the corner at @p hz (80 Hz * 200^x). */
+float cutoffX(float hz) { return std::log(hz / 80.0f) / std::log(200.0f); }
+
+/* Amplitude of a @p hz sine of amplitude 0.25 after the effect: half a second to settle, then one second
+ * projected onto sin and cos. One second is a whole number of cycles of any whole hertz, so nothing leaks. */
+float toneGain(int fx, float x, float y, float hz)
+{
+    FxEngine e;
+    e.onPrepare(kBlock, kRate);
+    e.setSlot(0, fx, x, y, 1.0f);
+    std::vector<float> b(kBlock * 2);
+    const uint32_t settle = kRate / 2, total = settle + kRate;
+    double s = 0.0, c = 0.0;
+    for (uint32_t n0 = 0; n0 < total; n0 += kBlock) {
+        for (uint32_t i = 0; i < kBlock; ++i) b[2 * i] = b[2 * i + 1] = 0.25f * (float)std::sin(2.0 * 3.141592653589793 * hz * (n0 + i) / kRate);
+        e.process(b.data(), b.data(), kBlock);
+        for (uint32_t i = 0; i < kBlock; ++i) {
+            const uint32_t n = n0 + i;
+            if (n < settle || n >= total) continue;
+            const double ph = 2.0 * 3.141592653589793 * hz * n / kRate;
+            s += b[2 * i] * std::sin(ph);
+            c += b[2 * i] * std::cos(ph);
+        }
+    }
+    return (float)(2.0 * std::sqrt(s * s + c * c) / kRate / 0.25);
+}
+
+/* RMS of white noise after the effect, relative to the noise itself. */
+float noiseGain(int fx, float x, float y)
+{
+    FxEngine e;
+    e.onPrepare(kBlock, kRate);
+    e.setSlot(0, fx, x, y, 1.0f);
+    std::vector<float> b(kBlock * 2);
+    uint32_t seed = 7;
+    double in2 = 0.0, out2 = 0.0;
+    for (uint32_t n0 = 0; n0 < 2 * kRate; n0 += kBlock) {
+        double blockIn = 0.0;
+        for (uint32_t i = 0; i < kBlock; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const float v = ((float)(seed >> 8) / 16777216.0f - 0.5f) * 0.2f;
+            b[2 * i] = b[2 * i + 1] = v;
+            blockIn += (double)v * v;
+        }
+        e.process(b.data(), b.data(), kBlock);
+        if (n0 < kRate / 2) continue;                    // WET and the filter settled
+        in2 += blockIn;
+        for (uint32_t i = 0; i < kBlock; ++i) out2 += (double)b[2 * i] * b[2 * i];
+    }
+    return (float)std::sqrt(out2 / in2);
+}
+
 } // namespace
+
+TEST_CASE("FX engine: LP/HP FILTER resonance is gain corrected", "[fxpad][filter]")
+{
+    const float x1k = cutoffX(1000.0f);
+    for (int fx : {(int)LowPass, (int)HighPass}) {
+        const bool lp = fx == LowPass;
+        const float pass = lp ? 100.0f : 10000.0f;        // a tone well inside the passband
+        const float atRes0 = toneGain(fx, x1k, 0.0f, 1000.0f), atRes9 = toneGain(fx, x1k, 0.9f, 1000.0f);
+        const float passRes0 = toneGain(fx, x1k, 0.0f, pass), passRes9 = toneGain(fx, x1k, 0.9f, pass);
+        const float noiseRes0 = noiseGain(fx, x1k, 0.0f), noiseRes9 = noiseGain(fx, x1k, 0.9f);
+        std::printf("%s 1 kHz: at the cutoff %.3f -> %.3f, passband %.3f -> %.3f, noise %.3f -> %.3f (RES 0 -> 0.9)\n",
+                    lp ? "LP" : "HP", atRes0, atRes9, passRes0, passRes9, noiseRes0, noiseRes9);
+        INFO((lp ? "LP" : "HP"));
+        CHECK(passRes0 > 0.95f);                         // RES 0 is untouched: no correction below Butterworth
+        CHECK(passRes0 < 1.05f);
+        CHECK(passRes9 > 0.33f);                         // the correction costs the passband under 10 dB
+        CHECK(atRes9 > 1.5f * atRes0);                   // the resonance is still there to hear
+        CHECK(atRes9 < 2.0f);                            // but a tone on the cutoff peaks at most +6 dB
+        CHECK(noiseRes9 < 1.5f * noiseRes0);             // and a full spectrum gets no more than ~3.5 dB louder
+    }
+}
+
+TEST_CASE("FX engine: AUTO FILTER's resonance is gain corrected", "[fxpad][filter]")
+{
+    const float quiet = noiseGain(AutoFilter, 0.5f, 0.0f), loud = noiseGain(AutoFilter, 0.5f, 0.9f);
+    std::printf("AUTO FLT noise: %.3f -> %.3f (RES 0 -> 0.9)\n", quiet, loud);
+    CHECK(loud < 1.5f * quiet);
+}
 
 TEST_CASE("FX engine: every effect stays finite and bounded, at every corner of X/Y", "[fxpad]")
 {

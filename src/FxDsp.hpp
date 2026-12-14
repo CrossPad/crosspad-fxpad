@@ -75,6 +75,19 @@ struct Svf {
         high = v0 - k * v1 - v2;
     }
     void reset() { ic1 = ic2 = 0.0f; }
+
+    /// Resonance gain correction for the low and high outputs. They peak by
+    /// Q = 1/k at the cutoff, and a full spectrum gets louder by about sqrt(Q)
+    /// (the noise bandwidth of a two-pole filter grows with Q). Scaling by
+    /// sqrt(Qb/Q) above Butterworth (Qb = 0.707) keeps broadband material at
+    /// about the same loudness as RES rises; at Q 5 (the pads' top RES) a
+    /// tone on the cutoff peaks +5.5 dB instead of +14 dB, and the passband
+    /// sits 8.5 dB lower. Below Butterworth nothing changes, RES 0 included.
+    float resGain() const
+    {
+        constexpr float kQb = 0.70710678f;
+        return (k < 1.0f / kQb) ? std::sqrt(kQb * k) : 1.0f;
+    }
 };
 
 /// A mono ring of floats with a fractional read, and an age: what has been
