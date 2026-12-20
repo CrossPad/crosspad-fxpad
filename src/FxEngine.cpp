@@ -555,7 +555,7 @@ class Filter final : public Effect {
 public:
     explicit Filter(FiltKind k) : Effect(false), kind_(k) {}
     bool init(float rate) override { (void)rate; return true; }
-    void start() override { f_[0].reset(); f_[1].reset(); }
+    void start() override { f_[0].reset(); f_[1].reset(); primed_ = false; }
     float render(float* b, uint32_t n, const Ctx& c, float x, float y, Ramp gate, Ramp wet, float dry) override
     {
         (void)gate; (void)dry;
@@ -563,23 +563,27 @@ public:
         y = clampf(y, 0.0f, 1.0f);
         float norm = 1.0f;
         switch (kind_) {
-        case FiltKind::Low:  f_[0].set(80.0f * std::pow(200.0f, x), y, c.rate); break;
-        case FiltKind::High: f_[0].set(80.0f * std::pow(200.0f, x), y, c.rate); break;
+        case FiltKind::Low:  f_[0].set(80.0f * std::pow(200.0f, x), y, c.rate); norm = f_[0].resGain(); break;
+        case FiltKind::High: f_[0].set(80.0f * std::pow(200.0f, x), y, c.rate); norm = f_[0].resGain(); break;
         case FiltKind::Band: f_[0].setK(200.0f * std::pow(20.0f, x), 0.15f + 1.85f * y, c.rate); norm = f_[0].k; break;
         case FiltKind::Wah:  f_[0].set(200.0f * std::pow(20.0f, x), 0.5f + 0.45f * y, c.rate); norm = f_[0].k * 1.6f; break;
         }
         f_[1].a1 = f_[0].a1; f_[1].a2 = f_[0].a2; f_[1].a3 = f_[0].a3; f_[1].k = f_[0].k;
+        // The correction glides across the block, so a moving RES does not step the level.
+        if (!primed_) { gain_ = norm; primed_ = true; }
+        const float dg = (norm - gain_) / (float)(n ? n : 1);
         float peak = 0.0f;
         for (uint32_t i = 0; i < n; ++i) {
             const float w = wet.next();
+            gain_ += dg;
             for (int ch = 0; ch < 2; ++ch) {
                 float lo, bp, hi;
                 const float in = b[2 * i + ch];
                 f_[ch].tick(in, lo, bp, hi);
                 float o;
                 switch (kind_) {
-                case FiltKind::Low:  o = lo; break;
-                case FiltKind::High: o = hi; break;
+                case FiltKind::Low:  o = lo * gain_; break;
+                case FiltKind::High: o = hi * gain_; break;
                 case FiltKind::Band: o = bp * norm; break;
                 default:             o = bp * norm + 0.1f * in; break;
                 }
@@ -593,6 +597,8 @@ public:
 private:
     FiltKind kind_;
     Svf f_[2];
+    float gain_ = 1.0f;      // the output scale now, gliding to norm each block
+    bool primed_ = false;
 };
 
 // ── Modulation ─────────────────────────────────────────────────────────────
@@ -1142,11 +1148,15 @@ class AutoFilterFx final : public Effect {
 public:
     AutoFilterFx() : Effect(false) {}
     bool init(float) override { return true; }
-    void start() override { f_[0].reset(); f_[1].reset(); phase_ = 0.75f; }
+    void start() override { f_[0].reset(); f_[1].reset(); phase_ = 0.75f; primed_ = false; }
     float render(float* b, uint32_t n, const Ctx& c, float x, float y, Ramp, Ramp wet, float) override
     {
         const float inc = 1.0f / (rateSec(x, c.bpm, c.sync) * 4.0f * c.rate);   // a sweep every four RATEs
         const float res = clampf(y, 0.0f, 0.95f);
+        f_[0].set(1000.0f, res, c.rate);
+        const float target = f_[0].resGain();               // depends on RES only, not on the cutoff
+        if (!primed_) { gain_ = target; primed_ = true; }
+        const float dg = (target - gain_) / (float)(n ? n : 1);
         constexpr uint32_t kSub = 16;
         for (uint32_t i0 = 0; i0 < n; i0 += kSub) {
             phase_ += inc * kSub;
@@ -1156,11 +1166,12 @@ public:
             const uint32_t end = std::min(n, i0 + kSub);
             for (uint32_t i = i0; i < end; ++i) {
                 const float w = wet.next();
+                gain_ += dg;
                 for (int ch = 0; ch < 2; ++ch) {
                     float lo, bp, hi;
                     const float in = b[2 * i + ch];
                     f_[ch].tick(in, lo, bp, hi);
-                    b[2 * i + ch] = in * (1.0f - w) + lo * w;
+                    b[2 * i + ch] = in * (1.0f - w) + lo * gain_ * w;
                 }
             }
         }
@@ -1170,6 +1181,8 @@ public:
 private:
     Svf f_[2];
     float phase_ = 0.75f;
+    float gain_ = 1.0f;      // resonance gain correction, gliding to its target each block
+    bool primed_ = false;
 };
 
 /// PUMP: sidechain ducking on the beat -- down by DEPTH at each RATE, back
