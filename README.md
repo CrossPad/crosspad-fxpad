@@ -27,3 +27,12 @@ a scripted finger: nothing on any tab is cut by what it sits in;
 ```
 cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build
 ```
+
+## Changelog
+
+- **0.2.4**: fix: ROUTE shows the USB / Rec output whole
+- **0.2.3**: runs in the PC simulator
+- **0.2.2**: fix: SWAP X/Y moves the parameters; TAIL only where an effect rings out
+- **0.2.1**: fix: a sideways drag stays on the XY pad
+- **0.2.0**: bank B with sixteen cut-up effects
+- **0.1.0**: first version: sixteen effects on the pads
