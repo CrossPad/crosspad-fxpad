@@ -1,6 +1,6 @@
 {
     "name": "crosspad-fxpad",
-    "version": "0.2.4",
+    "version": "0.3.0",
     "license": "GPL-3.0-or-later",
     "description": "The board as a performance multi-effect: inputs through thirty-two effects the pads hold",
     "keywords": [
@@ -12,6 +12,6 @@
     ],
     "dependencies": {
         "crosspad-core": ">=2.48.0,<3.0.0",
-        "crosspad-gui": ">=2.0.0,<3.0.0"
+        "crosspad-gui": ">=2.25.0,<3.0.0"
     }
 }
