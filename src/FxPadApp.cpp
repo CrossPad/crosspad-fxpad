@@ -11,6 +11,7 @@
 // next screen refresh. The screen and the pad LEDs follow from a timer.
 
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
 #include <memory>
 
 #include <crosspad/app/AppRegistrar.hpp>
@@ -266,7 +267,7 @@ lv_obj_t* lv_CreateFxPad(lv_obj_t* parent, App* app)
      * key here rather than a move of focus. */
     s_input = lv_obj_create(root);
     lv_obj_remove_style_all(s_input);
-    lv_obj_set_size(s_input, 1, 1);
+    lv_obj_set_size(s_input, CP_S(1), CP_S(1));
     s_group = lv_group_create();
     lv_group_add_obj(s_group, s_input);
     lv_obj_add_event_cb(s_input, onEncoderKey, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS),
