@@ -11,6 +11,8 @@
 // next screen refresh. The screen and the pad LEDs follow from a timer.
 
 #include <cstdio>
+#include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/components/nav_group.h"
 #include <memory>
 
 #include <crosspad/app/AppRegistrar.hpp>
@@ -201,7 +203,6 @@ lv_group_t* s_group = nullptr;
 lv_obj_t* s_input = nullptr;
 uint32_t s_backToken = 0;
 
-lv_indev_t* navEncoder() { return crosspad_gui::getGuiPlatform().getNavigationEncoder(); }
 
 /* A held pad in its effect's colour, the others a glow of it. */
 void paintPads()
@@ -266,12 +267,11 @@ lv_obj_t* lv_CreateFxPad(lv_obj_t* parent, App* app)
      * key here rather than a move of focus. */
     s_input = lv_obj_create(root);
     lv_obj_remove_style_all(s_input);
-    lv_obj_set_size(s_input, 1, 1);
-    s_group = lv_group_create();
+    lv_obj_set_size(s_input, CP_S(1), CP_S(1));
+    s_group = crosspad_gui::nav_group_open();
     lv_group_add_obj(s_group, s_input);
     lv_obj_add_event_cb(s_input, onEncoderKey, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS),
                         nullptr);
-    if (lv_indev_t* nav = navEncoder()) lv_indev_set_group(nav, s_group);   /* the framework restores the previous one */
     lv_group_focus_obj(s_input);
     lv_group_set_editing(s_group, true);
     s_backToken = crosspad_gui::ui_back_push(onPowerBack, nullptr);
@@ -301,10 +301,7 @@ void lv_DestroyFxPad(lv_obj_t* root)
     save();   /* a change the last tick did not reach yet */
     crosspad_gui::ui_back_remove(s_backToken);
     s_backToken = 0;
-    if (s_group) {
-        lv_group_delete_deferred(s_group);
-        s_group = nullptr;
-    }
+    crosspad_gui::nav_group_close(s_group);
     s_input = nullptr;
     cp_fxpad_forget();
     if (root) lv_obj_delete_async(root);

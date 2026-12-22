@@ -30,6 +30,7 @@ cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir t
 
 ## Changelog
 
+- **0.3.0**: sharp at any window size on the PC simulator (`--hires`)
 - **0.2.4**: fix: ROUTE shows the USB / Rec output whole
 - **0.2.3**: runs in the PC simulator
 - **0.2.2**: fix: SWAP X/Y moves the parameters; TAIL only where an effect rings out

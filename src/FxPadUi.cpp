@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "FxPadUi.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 #include "FxEngine.hpp"
 
 #include "crosspad-gui/components/touch_gesture.h"
@@ -108,14 +109,14 @@ static void defaults(void) {
 static lv_color_t hx(uint32_t c) { return lv_color_hex(c); }
 static lv_obj_t *box(lv_obj_t *p, int x, int y, int w, int h, int r, uint32_t c, lv_opa_t o) {
     lv_obj_t *b = lv_obj_create(p); lv_obj_remove_style_all(b);
-    lv_obj_set_pos(b, x, y); lv_obj_set_size(b, w, h); lv_obj_set_style_radius(b, r, 0);
+    lv_obj_set_pos(b, CP_S(x), CP_S(y)); lv_obj_set_size(b, CP_S(w), CP_S(h)); lv_obj_set_style_radius(b, CP_S(r), 0);
     lv_obj_set_style_bg_color(b, hx(c), 0); lv_obj_set_style_bg_opa(b, o, 0);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     return b;
 }
 static lv_obj_t *txt(lv_obj_t *p, const lv_font_t *f, uint32_t c, int x, int y, const char *s) {
     lv_obj_t *l = lv_label_create(p); lv_obj_set_style_text_font(l, f, 0);
-    lv_obj_set_style_text_color(l, hx(c), 0); lv_label_set_text(l, s); lv_obj_set_pos(l, x, y);
+    lv_obj_set_style_text_color(l, hx(c), 0); lv_label_set_text(l, s); lv_obj_set_pos(l, CP_S(x), CP_S(y));
     return l;
 }
 static void set_bg(lv_obj_t *o, uint32_t c) { lv_obj_set_style_bg_color(o, hx(c), 0); }
@@ -182,12 +183,12 @@ static bool set_text(lv_obj_t *l, char *was, const char *t) {
 
 /* What is held changed: colours, chips, the border. Rare -- a pad, not a finger. */
 static void draw_held(uint32_t c, bool act) {
-    lv_obj_set_style_border_color(P.xy, hx(c), 0); lv_obj_set_style_border_width(P.xy, act ? 2 : 0, 0);
+    lv_obj_set_style_border_color(P.xy, hx(c), 0); lv_obj_set_style_border_width(P.xy, CP_S(act ? 2 : 0), 0);
     for (lv_obj_t *t : P.tick) set_bg(t, c);
     for (lv_obj_t *t : P.trail) set_bg(t, c);
     set_bg(P.halo, c); show(P.halo, act);
     const int r = act ? 9 : 6;
-    lv_obj_set_size(P.dot, r * 2, r * 2);
+    lv_obj_set_size(P.dot, CP_S(r * 2), CP_S(r * 2));
     lv_obj_set_style_bg_opa(P.dot, act ? LV_OPA_COVER : LV_OPA_TRANSP, 0); set_bg(P.dot, c);
     lv_obj_set_style_border_color(P.dot, hx(c), 0);
     int cx = 6;
@@ -197,9 +198,9 @@ static void draw_held(uint32_t c, bool act) {
         if (!on) continue;
         int f = P.held[s]; char b[12]; chip_name(b, sizeof b, f);
         set_bg(P.chip[s], CAT_COL[FX[f].cat]); lv_label_set_text(P.chipl[s], b);
-        lv_obj_set_x(P.chip[s], cx); lv_label_set_text(P.name[s], FX[f].name);
-        lv_obj_update_layout(P.name[s]); lv_obj_set_x(P.name[s], cx + 26);
-        cx += 26 + lv_obj_get_width(P.name[s]) + 8;
+        lv_obj_set_x(P.chip[s], CP_S(cx)); lv_label_set_text(P.name[s], FX[f].name);
+        lv_obj_update_layout(P.name[s]); lv_obj_set_x(P.name[s], CP_S(cx + 26));
+        cx += 26 + cp_unscale(lv_obj_get_width(P.name[s])) + 8;
     }
     show(P.hint, !act); show(P.axw, act);
 }
@@ -219,15 +220,15 @@ static void draw_pad(void) {
     }
     if (px != P.dpx || py != P.dpy) {
         P.dpx = px; P.dpy = py;
-        lv_obj_set_x(P.tick[0], px - 1); lv_obj_set_x(P.tick[1], px - 1);
-        lv_obj_set_y(P.tick[2], py - 1); lv_obj_set_y(P.tick[3], py - 1);
-        lv_obj_set_pos(P.halo, px - 16, py - 16);
+        lv_obj_set_x(P.tick[0], CP_S(px - 1)); lv_obj_set_x(P.tick[1], CP_S(px - 1));
+        lv_obj_set_y(P.tick[2], CP_S(py - 1)); lv_obj_set_y(P.tick[3], CP_S(py - 1));
+        lv_obj_set_pos(P.halo, CP_S(px - 16), CP_S(py - 16));
         const int r = act ? 9 : 6;
-        lv_obj_set_pos(P.dot, px - r, py - r);
+        lv_obj_set_pos(P.dot, CP_S(px - r), CP_S(py - r));
     }
     for (int i = 0; i < TRAIL_N; i++) {
         show(P.trail[i], i < P.tn);
-        if (i < P.tn) lv_obj_set_pos(P.trail[i], P.tx[i] - 3, P.ty[i] - 3);
+        if (i < P.tn) lv_obj_set_pos(P.trail[i], CP_S(P.tx[i] - 3), CP_S(P.ty[i] - 3));
     }
 
     char a[32], v[16];
@@ -235,13 +236,13 @@ static void draw_pad(void) {
         int f = P.held[P.nheld - 1];
         const cp_fx_def_t *d = &FX[f];
         fmt(v, sizeof v, d->px, curve(d, P.x, true)); snprintf(a, sizeof a, "%s  %s", d->px, v);
-        if (set_text(P.axx, P.dtxt[0], a)) lv_obj_align(P.axx, LV_ALIGN_BOTTOM_RIGHT, -6, -4);
+        if (set_text(P.axx, P.dtxt[0], a)) lv_obj_align(P.axx, LV_ALIGN_BOTTOM_RIGHT, CP_S(-6), CP_S(-4));
         fmt(v, sizeof v, d->py, curve(d, P.y, false)); snprintf(a, sizeof a, "%s  %s", d->py, v); set_text(P.axy, P.dtxt[1], a);
         snprintf(a, sizeof a, "WET  %d%%", (int)lroundf(wet_of(f) * 100));
-        if (set_text(P.axw, P.dtxt[2], a)) lv_obj_align(P.axw, LV_ALIGN_TOP_RIGHT, -6, 6);
+        if (set_text(P.axw, P.dtxt[2], a)) lv_obj_align(P.axw, LV_ALIGN_TOP_RIGHT, CP_S(-6), CP_S(6));
     } else {
         snprintf(a, sizeof a, "X  %d", (int)lroundf(P.x * 100));
-        if (set_text(P.axx, P.dtxt[0], a)) lv_obj_align(P.axx, LV_ALIGN_BOTTOM_RIGHT, -6, -4);
+        if (set_text(P.axx, P.dtxt[0], a)) lv_obj_align(P.axx, LV_ALIGN_BOTTOM_RIGHT, CP_S(-6), CP_S(-4));
         snprintf(a, sizeof a, "Y  %d", (int)lroundf(P.y * 100)); set_text(P.axy, P.dtxt[1], a);
     }
 }
@@ -250,9 +251,8 @@ static void on_xy(lv_event_t *e) {
     LOCKED;
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) { P.tn = 0; draw_pad(); return; }
-    lv_point_t pt; lv_indev_get_point(lv_indev_active(), &pt);
-    lv_area_t a; lv_obj_get_coords(P.xy, &a);
-    float x = (float)(pt.x - a.x1) / XY_W, y = 1.f - (float)(pt.y - a.y1) / XY_H;
+    const lv_point_t pt = cp_touch_in(P.xy);
+    float x = (float)pt.x / XY_W, y = 1.f - (float)pt.y / XY_H;
     x = x < 0 ? 0 : x > 1 ? 1 : x; y = y < 0 ? 0 : y > 1 ? 1 : y;
     if (code == LV_EVENT_PRESSED) P.tn = 0;
     else if (x == P.x && y == P.y) return;       /* the same point read again */
@@ -282,7 +282,7 @@ static void build_pad(lv_obj_t *pg) {
     P.tick[3] = box(P.xy, XY_W - TICK, 0, TICK, 2, 1, C_DIM, LV_OPA_COVER);    /* right */
     P.halo = box(P.xy, 0, 0, 32, 32, LV_RADIUS_CIRCLE, C_DIM, LV_OPA_20);
     P.dot = box(P.xy, 0, 0, 12, 12, LV_RADIUS_CIRCLE, C_DIM, LV_OPA_TRANSP);
-    lv_obj_set_style_border_width(P.dot, 2, 0);
+    lv_obj_set_style_border_width(P.dot, CP_S(2), 0);
     for (int s = 0; s < CP_FX_SLOTS; s++) {
         P.chip[s] = box(P.xy, 6, 5, 22, 16, 3, C_LIME, LV_OPA_COVER);
         P.chipl[s] = txt(P.chip[s], F10, C_INK, 0, 0, "A1"); lv_obj_center(P.chipl[s]);
@@ -362,14 +362,14 @@ static void draw_edit(void) {
         bool s = a == P.esel;
         set_bg(P.ebar[a], s ? C_INK : C_WELL); lv_obj_set_style_bg_opa(P.ebar[a], s ? LV_OPA_20 : LV_OPA_COVER, 0);
         const int rx = (int)(l * 120), rw = (int)((h - l) * 120) + 1;
-        lv_obj_set_x(P.erng[a], rx); lv_obj_set_width(P.erng[a], rx + rw > 120 ? 120 - rx : rw);   /* inside the 120 px bar */
+        lv_obj_set_x(P.erng[a], CP_S(rx)); lv_obj_set_width(P.erng[a], CP_S(rx + rw > 120 ? 120 - rx : rw));   /* inside the 120 px bar */
         set_bg(P.erng[a], s ? C_INK : CAT_COL[d->cat]);
     }
     if (P.fullwet) snprintf(b, sizeof b, "100%%");
     else snprintf(b, sizeof b, "%d%% (pad)", (int)lroundf(wet_of(P.active) * 100));
     lv_label_set_text(P.eval[2], b);
     lv_label_set_text(P.eval[3], d->release == CP_FX_REL_TAIL ? "TAIL" : "SNAP");
-    lv_obj_align(P.eval[2], LV_ALIGN_RIGHT_MID, -8, 0); lv_obj_align(P.eval[3], LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_align(P.eval[2], LV_ALIGN_RIGHT_MID, CP_S(-8), 0); lv_obj_align(P.eval[3], LV_ALIGN_RIGHT_MID, CP_S(-8), 0);
 }
 static void on_erow(lv_event_t *e) { LOCKED; P.esel = ud_of(e); draw_edit(); }
 static void build_edit(lv_obj_t *pg) {
@@ -379,9 +379,9 @@ static void build_edit(lv_obj_t *pg) {
     for (int r = 0; r < 4; r++) {
         int y = r < 2 ? 22 + r * 32 : 86 + (r - 2) * 17, h = r < 2 ? 28 : 15;
         lv_obj_t *row = box(pg, 0, y, 312, h, 5, C_PANEL, LV_OPA_COVER);
-        lv_obj_t *l = txt(row, F10, C_TEXT, 8, 0, L[r]); lv_obj_align(l, LV_ALIGN_LEFT_MID, 8, 0);
+        lv_obj_t *l = txt(row, F10, C_TEXT, 8, 0, L[r]); lv_obj_align(l, LV_ALIGN_LEFT_MID, CP_S(8), 0);
         if (r < 2) {
-            P.eval[r] = txt(row, F10, C_TEXT, 0, 0, ""); lv_obj_align(P.eval[r], LV_ALIGN_LEFT_MID, 24, 0);
+            P.eval[r] = txt(row, F10, C_TEXT, 0, 0, ""); lv_obj_align(P.eval[r], LV_ALIGN_LEFT_MID, CP_S(24), 0);
             P.ebar[r] = box(row, 180, 11, 120, 6, 3, C_WELL, LV_OPA_COVER);
             P.erng[r] = box(P.ebar[r], 0, 0, 120, 6, 3, C_LIME, LV_OPA_COVER);
         } else P.eval[r] = txt(row, F10, C_TEXT, 0, 0, "");
@@ -403,18 +403,18 @@ static void draw_route(void) {
         lv_obj_set_style_opa(r, (on || s) && P.avail[i] ? LV_OPA_COVER : LV_OPA_50, 0);
         for (uint32_t k = 0; k < lv_obj_get_child_count(r); k++) { lv_obj_t *ch = lv_obj_get_child(r, k); if (lv_obj_check_type(ch, &lv_label_class)) set_fg(ch, s ? C_INK : C_TEXT); }
         set_bg(P.sdot[i], s ? C_INK : C_LIME); lv_obj_set_style_bg_opa(P.sdot[i], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_color(P.sdot[i], hx(s ? C_INK : C_DIM), 0); lv_obj_set_style_border_width(P.sdot[i], on ? 0 : 2, 0);
+        lv_obj_set_style_border_color(P.sdot[i], hx(s ? C_INK : C_DIM), 0); lv_obj_set_style_border_width(P.sdot[i], CP_S(on ? 0 : 2), 0);
         set_bg(P.sbar[i], s ? C_INK : C_WELL); lv_obj_set_style_bg_opa(P.sbar[i], s ? LV_OPA_20 : LV_OPA_COVER, 0);
-        lv_obj_set_width(P.sfill[i], P.send[i] * 32 / 100); set_bg(P.sfill[i], s ? C_INK : C_LIME);
+        lv_obj_set_width(P.sfill[i], CP_S(P.send[i] * 32 / 100)); set_bg(P.sfill[i], s ? C_INK : C_LIME);
         if (!P.avail[i]) snprintf(b, sizeof b, "off");
         else if (on) snprintf(b, sizeof b, "%d", P.send[i]);
         else snprintf(b, sizeof b, "\xE2\x80\x94");
-        lv_label_set_text(P.sval[i], b); lv_obj_align(P.sval[i], LV_ALIGN_RIGHT_MID, -6, 0);
+        lv_label_set_text(P.sval[i], b); lv_obj_align(P.sval[i], LV_ALIGN_RIGHT_MID, CP_S(-6), 0);
         if (on) lv_obj_remove_flag(P.sln[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(P.sln[i], LV_OBJ_FLAG_HIDDEN);
     }
     for (int o = 0; o < CP_FX_OUT_COUNT; o++) {
         bool on = P.outon[o];
-        lv_obj_set_style_border_width(P.out[o], on ? 2 : 0, 0); lv_obj_set_style_opa(P.out[o], on ? LV_OPA_COVER : LV_OPA_60, 0);
+        lv_obj_set_style_border_width(P.out[o], CP_S(on ? 2 : 0), 0); lv_obj_set_style_opa(P.out[o], on ? LV_OPA_COVER : LV_OPA_60, 0);
         if (on) lv_obj_remove_flag(P.oln[o], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(P.oln[o], LV_OBJ_FLAG_HIDDEN);
     }
 }
@@ -427,7 +427,7 @@ static void on_src(lv_event_t *e) {
 static void on_out(lv_event_t *e) { LOCKED; int o = ud_of(e); P.outon[o] = !P.outon[o]; draw_route(); changed(); }
 static lv_obj_t *mkline(lv_obj_t *p, lv_point_precise_t *pts) {
     lv_obj_t *l = lv_line_create(p); lv_line_set_points(l, pts, 2);
-    lv_obj_set_style_line_width(l, 2, 0); lv_obj_set_style_line_color(l, hx(C_LIME), 0); lv_obj_set_style_line_rounded(l, true, 0);
+    lv_obj_set_style_line_width(l, CP_S(2), 0); lv_obj_set_style_line_color(l, hx(C_LIME), 0); lv_obj_set_style_line_rounded(l, true, 0);
     return l;
 }
 static void build_route(lv_obj_t *pg) {
@@ -437,8 +437,8 @@ static void build_route(lv_obj_t *pg) {
         P.sln[i] = mkline(pg, P.sp[i]);
         lv_obj_t *r = box(pg, 0, y, 186, RH, 5, C_PANEL, LV_OPA_COVER);
         P.sdot[i] = box(r, 6, 8, 9, 9, LV_RADIUS_CIRCLE, C_LIME, LV_OPA_COVER);
-        lv_obj_t *n = txt(r, F10, C_TEXT, 20, 0, SRC_NAME[i]); lv_obj_align(n, LV_ALIGN_LEFT_MID, 20, 0);
-        lv_obj_t *s = txt(r, F10, C_DIM, 0, 0, SRC_SUB[i]); lv_obj_align(s, LV_ALIGN_LEFT_MID, 76, 0);
+        lv_obj_t *n = txt(r, F10, C_TEXT, 20, 0, SRC_NAME[i]); lv_obj_align(n, LV_ALIGN_LEFT_MID, CP_S(20), 0);
+        lv_obj_t *s = txt(r, F10, C_DIM, 0, 0, SRC_SUB[i]); lv_obj_align(s, LV_ALIGN_LEFT_MID, CP_S(76), 0);
         P.sbar[i] = box(r, 126, 10, 32, 5, 2, C_WELL, LV_OPA_COVER);
         P.sfill[i] = box(P.sbar[i], 0, 0, 0, 5, 2, C_LIME, LV_OPA_COVER);
         P.sval[i] = txt(r, F10, C_TEXT, 0, 0, "");
@@ -451,13 +451,13 @@ static void build_route(lv_obj_t *pg) {
         P.oln[o] = mkline(pg, P.op[o]);
     }
     lv_obj_t *fx = box(pg, 200, 39, 46, 42, 6, C_LIME, LV_OPA_COVER);
-    lv_obj_t *f1 = txt(fx, F14, C_INK, 0, 0, "FX"); lv_obj_align(f1, LV_ALIGN_CENTER, 0, -6);
-    lv_obj_t *f2 = txt(fx, F10, C_INK, 0, 0, "PAD"); lv_obj_align(f2, LV_ALIGN_CENTER, 0, 9);
+    lv_obj_t *f1 = txt(fx, F14, C_INK, 0, 0, "FX"); lv_obj_align(f1, LV_ALIGN_CENTER, 0, CP_S(-6));
+    lv_obj_t *f2 = txt(fx, F10, C_INK, 0, 0, "PAD"); lv_obj_align(f2, LV_ALIGN_CENTER, 0, CP_S(9));
     for (int o = 0; o < CP_FX_OUT_COUNT; o++) {
         lv_obj_t *b = box(pg, 256, OUT_Y[o], 56, OUT_H, 5, C_PANEL, LV_OPA_COVER);
         lv_obj_set_style_border_color(b, hx(C_LIME), 0);
-        lv_obj_t *l = txt(b, F10, C_TEXT, 0, 0, OUT_NAME[o]); lv_obj_align(l, LV_ALIGN_CENTER, 0, -6);
-        lv_obj_t *s = txt(b, F10, C_DIM, 0, 0, OUT_SUB[o]); lv_obj_align(s, LV_ALIGN_CENTER, 0, 7);
+        lv_obj_t *l = txt(b, F10, C_TEXT, 0, 0, OUT_NAME[o]); lv_obj_align(l, LV_ALIGN_CENTER, 0, CP_S(-6));
+        lv_obj_t *s = txt(b, F10, C_DIM, 0, 0, OUT_SUB[o]); lv_obj_align(s, LV_ALIGN_CENTER, 0, CP_S(7));
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, on_out, LV_EVENT_SHORT_CLICKED, ud(o));
         P.out[o] = b;
