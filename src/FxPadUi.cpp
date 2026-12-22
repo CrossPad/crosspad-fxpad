@@ -251,9 +251,8 @@ static void on_xy(lv_event_t *e) {
     LOCKED;
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) { P.tn = 0; draw_pad(); return; }
-    lv_point_t pt; lv_indev_get_point(lv_indev_active(), &pt);
-    lv_area_t a; lv_obj_get_coords(P.xy, &a);
-    float x = (float)(pt.x - a.x1) / XY_W, y = 1.f - (float)(pt.y - a.y1) / XY_H;
+    const lv_point_t pt = cp_touch_in(P.xy);
+    float x = (float)pt.x / XY_W, y = 1.f - (float)pt.y / XY_H;
     x = x < 0 ? 0 : x > 1 ? 1 : x; y = y < 0 ? 0 : y > 1 ? 1 : y;
     if (code == LV_EVENT_PRESSED) P.tn = 0;
     else if (x == P.x && y == P.y) return;       /* the same point read again */
