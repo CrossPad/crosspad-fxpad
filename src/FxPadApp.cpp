@@ -11,6 +11,7 @@
 // next screen refresh. The screen and the pad LEDs follow from a timer.
 
 #include <cstdio>
+#include <cstring>
 #include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-gui/components/nav_group.h"
 #include <memory>
@@ -30,11 +31,14 @@
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/fw/IFwViewService.h"
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/twin/app_feed.h"
+#include "crosspad-gui/twin/place.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 
 #include "lvgl.h"
 
 #include "FxEngine.hpp"
+#include "FxFeed.hpp"
 #include "FxPadUi.hpp"
 
 namespace {
@@ -51,6 +55,8 @@ fxpad::FxEngine s_engine;      // lives as long as the firmware: the render may 
 
 crosspad::IFxBus* bus() { return crosspad::getPlatformServices().fxBus; }
 crosspad::IKeyValueStore* store() { return crosspad::getPlatformServices().kvStore; }
+/// This screen shows another CrossPad: nothing of it is kept or done here.
+bool following() { return crosspad_gui::app_feed::following(); }
 
 /* ── The pads (their own task) ───────────────────────────────────────── */
 
@@ -88,7 +94,7 @@ void applyAll()
 void save()
 {
     crosspad::IKeyValueStore* kv = store();
-    if (!kv) return;
+    if (!kv || following()) return;
     char key[8];
     for (int s = 0; s < CP_FX_SRC_COUNT; ++s) {
         std::snprintf(key, sizeof key, "s%d", s);
@@ -178,12 +184,14 @@ void onAction(cp_fx_action_t a, void*)
     case CP_FX_ACT_TAP:  tapTempo(); break;
     case CP_FX_ACT_KILL: s_engine.kill(); break;
     case CP_FX_ACT_EXIT:
+        if (following()) break;
         /* Back to the full firmware in the other slot; nothing happens where
          * there is none. */
         s_engine.kill();
         crosspad_gui::fwViewService().flowSwitchAndRestart(false);
         break;
     case CP_FX_ACT_USB: {
+        if (following()) break;
         /* USB REC: the USB audio profile (UAC2, class compliant), so a phone
          * or a computer records what comes out of the effects; again, back to
          * the data profile. The profile persists (usb_config_manager). */
@@ -216,18 +224,109 @@ void paintPads()
     }
 }
 
+/* ── A computer that shows this CrossPad (FxFeed.hpp) ─────────────────── */
+
+constexpr const char* kFeedApp = "FxPad";
+constexpr uint32_t kStateMs = 100;      // at most 10 states a second
+constexpr uint32_t kAgainMs = 2000;     // said again: whatever set the two apart is over then
+
+struct Told {
+    uint32_t session = 0, stateAt = 0, againAt = 0;
+    uint8_t state[fx_feed::kStateBytes] = {};
+    uint8_t moving[fx_feed::kMaxMoving] = {};
+    size_t movingLen = 0;
+    bool stateOwed = true, movingOwed = true;
+};
+std::unique_ptr<Told> s_told;           // only while a computer follows
+
+void feedOut()
+{
+    namespace app_feed = crosspad_gui::app_feed;
+    if (!app_feed::wanted()) { s_told.reset(); return; }
+    if (!s_told) s_told.reset(new (std::nothrow) Told);
+    if (!s_told) return;
+    Told& t = *s_told;
+    const uint32_t now = lv_tick_get();
+    const bool newcomer = t.session != app_feed::session();
+    if (newcomer || now - t.againAt >= kAgainMs) {
+        t.againAt = now;
+        t.session = app_feed::session();
+        t.stateOwed = t.movingOwed = true;
+    }
+
+    fx_feed::State st;
+    cp_fxpad_state(st);
+    const float bpm = crosspad::transportTempo();
+    if (bpm > 0.0f && bpm < 999.0f) st.bpm10 = (uint16_t)(bpm * 10.0f + 0.5f);
+    uint8_t bytes[fx_feed::kStateBytes];
+    fx_feed::encodeState(st, bytes);
+    if (std::memcmp(bytes, t.state, sizeof bytes) != 0) t.stateOwed = true;
+    if (t.stateOwed && (newcomer || now - t.stateAt >= kStateMs) && app_feed::send(kFeedApp, bytes, sizeof bytes)) {
+        std::memcpy(t.state, bytes, sizeof bytes);
+        t.stateAt = now;
+        t.stateOwed = false;
+    }
+
+    // Every tick: 33 a second at most.
+    fx_feed::Moving m;
+    cp_fxpad_moving(m);
+    uint8_t mv[fx_feed::kMaxMoving];
+    const size_t n = fx_feed::encodeMoving(m, mv);
+    if (n != t.movingLen || std::memcmp(mv, t.moving, n) != 0) t.movingOwed = true;
+    if (t.movingOwed && app_feed::send(kFeedApp, mv, n)) {
+        std::memcpy(t.moving, mv, n);
+        t.movingLen = n;
+        t.movingOwed = false;
+    }
+}
+
+/* The feed says everything of the screen; a place as well, so that a computer
+ * that comes later also gets what lies over the app (the top bar's page, the
+ * drawer, the mode map: twin/place.h). */
+void place(crosspad_gui::Place& p)
+{
+    int tab = cp_fxpad_tab();
+    p.num(tab, CP_FX_TAB_PAD, CP_FX_TAB_ROUTE);
+    if (p.arrived()) cp_fxpad_set_tab((cp_fx_tab_t)tab);
+}
+
+#ifndef ESP_PLATFORM
+/// app_feed::Receiver, on the computer.
+void feedIn(const uint8_t* d, size_t n, uint32_t)
+{
+    if (!n) return;
+    if (d[0] == fx_feed::kState) {
+        fx_feed::State st;
+        if (!fx_feed::decodeState(d, n, st)) return;
+        cp_fxpad_show_state(st);
+        const float bpm = st.bpm10 / 10.0f;
+        const float mine = crosspad::transportTempo();
+        if (st.bpm10 && (mine - bpm > 0.05f || bpm - mine > 0.05f)) {
+            crosspad::transportSetTempo(bpm);     // the top bar's
+            crosspad::transportCommitTempo();
+        }
+    } else if (d[0] == fx_feed::kMoving) {
+        fx_feed::Moving m;
+        if (fx_feed::decodeMoving(d, n, m)) cp_fxpad_show_moving(m);
+    }
+}
+#endif
+
 void tick(lv_timer_t*)
 {
     const float bpm = crosspad::transportTempo();
     if (bpm > 0.0f) s_engine.setTempo(bpm);
-    if (crosspad::IFxBus* b = bus()) {
-        for (int s = 0; s < CP_FX_SRC_COUNT; ++s) {
-            cp_fxpad_set_available((cp_fx_src_t)s, b->sourceAvailable((crosspad::FxSource)s));
+    if (!following()) {          // else: the CrossPad's inputs and USB, not this computer's
+        if (crosspad::IFxBus* b = bus()) {
+            for (int s = 0; s < CP_FX_SRC_COUNT; ++s) {
+                cp_fxpad_set_available((cp_fx_src_t)s, b->sourceAvailable((crosspad::FxSource)s));
+            }
         }
+        crosspad::CrosspadSettings* cfg = crosspad::CrosspadSettings::getInstance();
+        cp_fxpad_set_usb_rec(cfg && cfg->usbAudioEnabled);
     }
-    crosspad::CrosspadSettings* cfg = crosspad::CrosspadSettings::getInstance();
-    cp_fxpad_set_usb_rec(cfg && cfg->usbAudioEnabled);
     if (cp_fxpad_tick()) paintPads();
+    feedOut();
 }
 
 lv_timer_t* refreshTimer()
@@ -283,6 +382,10 @@ lv_obj_t* lv_CreateFxPad(lv_obj_t* parent, App* app)
     applyAll();
     if (crosspad::IFxBus* b = bus()) b->attach(&s_engine);
     paintPads();
+#ifndef ESP_PLATFORM
+    if (following()) crosspad_gui::app_feed::setReceiver(feedIn);
+#endif
+    crosspad_gui::Place::set(place);
     s_timer = lv_timer_create(tick, kTickMs, nullptr);
     if (lv_timer_t* t = refreshTimer()) lv_timer_set_period(t, kRefreshMs);
     return root;
@@ -299,6 +402,11 @@ void lv_DestroyFxPad(lv_obj_t* root)
     cp_fxpad_kill();
     s_engine.kill();
     save();   /* a change the last tick did not reach yet */
+    s_told.reset();
+    crosspad_gui::Place::clear(place);
+#ifndef ESP_PLATFORM
+    crosspad_gui::app_feed::setReceiver(nullptr);
+#endif
     crosspad_gui::ui_back_remove(s_backToken);
     s_backToken = 0;
     crosspad_gui::nav_group_close(s_group);
