@@ -433,7 +433,7 @@ static lv_obj_t *mkline(lv_obj_t *p, lv_point_precise_t *pts) {
 static void build_route(lv_obj_t *pg) {
     for (int i = 0; i < CP_FX_SRC_COUNT; i++) {
         int y = i * RP;
-        P.sp[i][0].x = 186; P.sp[i][0].y = y + RH / 2; P.sp[i][1].x = 200; P.sp[i][1].y = 60;
+        P.sp[i][0].x = CP_S(186); P.sp[i][0].y = CP_S(y + RH / 2); P.sp[i][1].x = CP_S(200); P.sp[i][1].y = CP_S(60);
         P.sln[i] = mkline(pg, P.sp[i]);
         lv_obj_t *r = box(pg, 0, y, 186, RH, 5, C_PANEL, LV_OPA_COVER);
         P.sdot[i] = box(r, 6, 8, 9, 9, LV_RADIUS_CIRCLE, C_LIME, LV_OPA_COVER);
@@ -447,7 +447,7 @@ static void build_route(lv_obj_t *pg) {
         P.src[i] = r;
     }
     for (int o = 0; o < CP_FX_OUT_COUNT; o++) {
-        P.op[o][0].x = 246; P.op[o][0].y = 60; P.op[o][1].x = 256; P.op[o][1].y = OUT_Y[o] + OUT_H / 2;
+        P.op[o][0].x = CP_S(246); P.op[o][0].y = CP_S(60); P.op[o][1].x = CP_S(256); P.op[o][1].y = CP_S(OUT_Y[o] + OUT_H / 2);
         P.oln[o] = mkline(pg, P.op[o]);
     }
     lv_obj_t *fx = box(pg, 200, 39, 46, 42, 6, C_LIME, LV_OPA_COVER);
@@ -538,6 +538,7 @@ static void set_tab(cp_fx_tab_t t) {
     draw_sk();
 }
 void cp_fxpad_set_tab(cp_fx_tab_t t) { LOCKED; set_tab(t); }
+cp_fx_tab_t cp_fxpad_tab(void) { LOCKED; return P.tabsel; }
 static void on_tab(lv_event_t *e) { LOCKED; set_tab((cp_fx_tab_t)ud_of(e)); }
 
 lv_obj_t *cp_fxpad_create(lv_obj_t *parent) {
@@ -671,3 +672,76 @@ bool cp_fxpad_full_wet(void) { LOCKED; return P.fullwet; }
 int cp_fxpad_bank(void) { LOCKED; return P.bank; }
 void cp_fxpad_set_bank(int bank) { LOCKED; P.bank = bank ? 1 : 0; P.dirty = true; }
 void cp_fxpad_set_usb_rec(bool on) { LOCKED; if (P.usbrec == on) return; P.usbrec = on; if (P.root) draw_sk(); }
+
+/* ---------- a computer that shows this CrossPad ---------- */
+static_assert(fx_feed::kSources == CP_FX_SRC_COUNT && fx_feed::kOutputs == CP_FX_OUT_COUNT, "what is sent");
+static_assert(fx_feed::kTrail == TRAIL_N && fx_feed::kPadW == XY_W && fx_feed::kPadH == XY_H, "the trail");
+
+void cp_fxpad_state(fx_feed::State &s) {
+    LOCKED;
+    s = fx_feed::State{};
+    s.tab = (uint8_t)P.tabsel; s.bank = (uint8_t)P.bank; s.active = (uint8_t)P.active; s.esel = (uint8_t)P.esel; s.ssel = (uint8_t)P.ssel;
+    s.flags = (uint8_t)((P.hold ? fx_feed::kHold : 0) | (P.latch ? fx_feed::kLatch : 0) | (P.sync ? fx_feed::kSyncOn : 0) |
+                        (P.fullwet ? fx_feed::kFullWet : 0) | (P.monitor ? fx_feed::kThru : 0) | (P.mono ? fx_feed::kMonoOn : 0) |
+                        (P.tap == CP_FX_TAP_PRE ? fx_feed::kPre : 0) | (P.usbrec ? fx_feed::kUsbRec : 0));
+    for (int o = 0; o < CP_FX_OUT_COUNT; o++) if (P.outon[o]) s.outs |= (uint8_t)(1 << o);
+    for (int i = 0; i < CP_FX_SRC_COUNT; i++) { s.send[i] = P.send[i]; if (P.avail[i]) s.avail |= (uint8_t)(1 << i); }
+    for (int f = 0; f < CP_FX_COUNT; f++) {
+        const uint32_t bit = 1u << f;
+        if (FX[f].release == CP_FX_REL_SNAP) s.snap |= bit;
+        if (FX[f].exp_curve) s.exp |= bit;
+        if (FX[f].swap) s.swap |= bit;
+        s.vel[f] = (uint8_t)(P.vel[f] > 127 ? 127 : P.vel[f]);
+    }
+    memcpy(s.padfx, P.padfx, sizeof s.padfx);
+}
+void cp_fxpad_moving(fx_feed::Moving &m) {
+    LOCKED;
+    m = fx_feed::Moving{};
+    m.nheld = (uint8_t)P.nheld;
+    for (int i = 0; i < P.nheld; i++) { m.held[i] = (uint8_t)P.held[i]; m.vel[i] = (uint8_t)(P.vel[P.held[i]] > 127 ? 127 : P.vel[P.held[i]]); }
+    m.x = (uint16_t)lroundf(P.x * 65535.f); m.y = (uint16_t)lroundf(P.y * 65535.f);
+    m.tn = (uint8_t)P.tn;
+    for (int i = 0; i < P.tn; i++) { m.tx[i] = (uint16_t)P.tx[i]; m.ty[i] = (uint8_t)P.ty[i]; }
+}
+void cp_fxpad_show_state(const fx_feed::State &s) {
+    LOCKED;
+    fx_feed::State mine; cp_fxpad_state(mine); mine.bpm10 = s.bpm10;
+    uint8_t a[fx_feed::kStateBytes], b[fx_feed::kStateBytes];
+    fx_feed::encodeState(mine, a); fx_feed::encodeState(s, b);
+    if (!memcmp(a, b, sizeof a)) return;            /* nothing to draw again */
+    P.bank = s.bank; P.active = s.active; P.esel = s.esel; P.ssel = s.ssel;
+    P.hold = s.flags & fx_feed::kHold; P.latch = s.flags & fx_feed::kLatch; P.sync = s.flags & fx_feed::kSyncOn;
+    P.fullwet = s.flags & fx_feed::kFullWet; P.monitor = s.flags & fx_feed::kThru; P.mono = s.flags & fx_feed::kMonoOn;
+    P.tap = s.flags & fx_feed::kPre ? CP_FX_TAP_PRE : CP_FX_TAP_POST; P.usbrec = s.flags & fx_feed::kUsbRec;
+    for (int o = 0; o < CP_FX_OUT_COUNT; o++) P.outon[o] = s.outs >> o & 1;
+    for (int i = 0; i < CP_FX_SRC_COUNT; i++) { P.send[i] = s.send[i]; P.avail[i] = s.avail >> i & 1; }
+    for (int f = 0; f < CP_FX_COUNT; f++) {
+        if (FX[f].swap != (bool)(s.swap >> f & 1)) cp_fx_swap(&FX[f]);
+        FX[f].release = s.snap >> f & 1 ? CP_FX_REL_SNAP : CP_FX_REL_TAIL;
+        FX[f].exp_curve = s.exp >> f & 1;
+        P.vel[f] = s.vel[f];
+    }
+    memcpy(P.padfx, s.padfx, sizeof P.padfx);
+    P.dirty = true;                                 /* the pads' LEDs follow at the tick */
+    if (!P.root) return;
+    memset(P.dtxt, 0, sizeof P.dtxt); P.dkey = -1; P.dbank = -1;    /* a name or a unit may be another */
+    if (P.tabsel != (cp_fx_tab_t)s.tab) set_tab((cp_fx_tab_t)s.tab);
+    redraw();
+}
+void cp_fxpad_show_moving(const fx_feed::Moving &m) {
+    LOCKED;
+    fx_feed::Moving mine; cp_fxpad_moving(mine);
+    uint8_t a[fx_feed::kMaxMoving], b[fx_feed::kMaxMoving];
+    const size_t na = fx_feed::encodeMoving(mine, a), nb = fx_feed::encodeMoving(m, b);
+    if (na == nb && !memcmp(a, b, na)) return;
+    P.nheld = m.nheld;
+    for (int i = 0; i < m.nheld; i++) { P.held[i] = m.held[i]; P.vel[m.held[i]] = m.vel[i]; }
+    P.x = m.x / 65535.f; P.y = m.y / 65535.f;
+    P.tn = m.tn;
+    for (int i = 0; i < m.tn; i++) { P.tx[i] = m.tx[i]; P.ty[i] = m.ty[i]; }
+    P.dirty = true;
+    if (!P.root) return;
+    draw_pad();
+    if (P.tabsel == CP_FX_TAB_FX) draw_fx(); else if (P.tabsel == CP_FX_TAB_EDIT) draw_edit();
+}

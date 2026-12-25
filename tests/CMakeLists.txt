@@ -2,6 +2,7 @@
 #   cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build
 # crosspad_fxpad_tests: the sound -- the engine and its effects, and the
 # screen's table of them (FxDef.hpp: axes, ranges, release); no LVGL.
+# crosspad_fxpad_feed_tests: the bytes a computer that follows is sent.
 # crosspad_fxpad_ui_tests: the screen (FxPadUi.cpp) on LVGL with a buffer for a
 # display and a scripted finger: nothing on any tab is cut by what it sits in.
 # crosspad-core and crosspad-gui are used for their headers; by default they
@@ -47,6 +48,15 @@ target_compile_options(crosspad_fxpad_tests PRIVATE -Wall -Wextra -O2)
 target_link_libraries(crosspad_fxpad_tests PRIVATE Catch2::Catch2WithMain)
 catch_discover_tests(crosspad_fxpad_tests)
 
+# What a computer that shows the CrossPad is sent: bytes, no LVGL.
+add_executable(crosspad_fxpad_feed_tests
+    test_fx_feed.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/FxFeed.cpp
+)
+target_include_directories(crosspad_fxpad_feed_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_options(crosspad_fxpad_feed_tests PRIVATE -Wall -Wextra)
+add_test(NAME crosspad_fxpad_feed_tests COMMAND crosspad_fxpad_feed_tests)
+
 # ---- The screen ----
 if(NOT EXISTS "${LVGL_DIR}/src/lv_init.c")
     FetchContent_Declare(
@@ -68,6 +78,8 @@ target_compile_options(fxpad_test_lvgl PRIVATE -O1 -w)
 add_executable(crosspad_fxpad_ui_tests
     test_fx_ui.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/FxPadUi.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/FxFeed.cpp
+    ${CROSSPAD_GUI_DIR}/src/design/cp_scale.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/FxEngine.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/FxDefs.cpp
 )

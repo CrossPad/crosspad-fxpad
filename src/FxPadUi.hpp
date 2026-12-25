@@ -12,6 +12,7 @@
 
 #include "lvgl.h"
 #include "FxDef.hpp"
+#include "FxFeed.hpp"
 #include <cstdint>
 
 enum cp_fx_tab_t { CP_FX_TAB_PAD, CP_FX_TAB_FX, CP_FX_TAB_EDIT, CP_FX_TAB_ROUTE };
@@ -59,6 +60,7 @@ void cp_fxpad_encoder(int delta);
 void cp_fxpad_encoder_click(void);
 
 void cp_fxpad_set_tab(cp_fx_tab_t t);
+cp_fx_tab_t cp_fxpad_tab(void);
 /* The bank on the pads: 0 = A, 1 = B. */
 int cp_fxpad_bank(void);
 void cp_fxpad_set_bank(int bank);
@@ -85,3 +87,10 @@ bool cp_fxpad_full_wet(void);
 /* From an LVGL timer: redraws what the pads changed since the last call;
  * true when it did, so the caller repaints the pad LEDs too. */
 bool cp_fxpad_tick(void);
+
+/* For a computer that shows this CrossPad (FxFeed.hpp): what the screen has, and the same taken over there.
+ * The tempo (State::bpm10) is the app's. */
+void cp_fxpad_state(fx_feed::State &s);
+void cp_fxpad_moving(fx_feed::Moving &m);
+void cp_fxpad_show_state(const fx_feed::State &s);
+void cp_fxpad_show_moving(const fx_feed::Moving &m);
