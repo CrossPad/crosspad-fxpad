@@ -183,7 +183,7 @@ static bool set_text(lv_obj_t *l, char *was, const char *t) {
 
 /* What is held changed: colours, chips, the border. Rare -- a pad, not a finger. */
 static void draw_held(uint32_t c, bool act) {
-    lv_obj_set_style_border_color(P.xy, hx(c), 0); lv_obj_set_style_border_width(P.xy, CP_S(act ? 2 : 0), 0);
+    lv_obj_set_style_border_color(P.xy, hx(c), 0); lv_obj_set_style_border_opa(P.xy, act ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
     for (lv_obj_t *t : P.tick) set_bg(t, c);
     for (lv_obj_t *t : P.trail) set_bg(t, c);
     set_bg(P.halo, c); show(P.halo, act);
@@ -269,7 +269,10 @@ static void on_xy(lv_event_t *e) {
 
 static void build_pad(lv_obj_t *pg) {
     P.xy = box(pg, 0, 0, XY_W, XY_H, 6, C_WELL, LV_OPA_COVER);
-    lv_obj_set_style_border_opa(P.xy, LV_OPA_COVER, 0); lv_obj_set_style_clip_corner(P.xy, true, 0);
+    /* The held frame is drawn over the pad and takes no room in it: a border
+     * alone would push the grid and everything on it in by its width. */
+    lv_obj_set_style_border_width(P.xy, CP_S(2), 0); lv_obj_set_style_pad_all(P.xy, -CP_S(2), 0);
+    lv_obj_set_style_border_post(P.xy, true, 0); lv_obj_set_style_clip_corner(P.xy, true, 0);
     for (int i = 1; i < 8; i++) box(P.xy, i * XY_W / 8, 0, 1, XY_H, 0, C_LINE, LV_OPA_60);
     for (int i = 1; i < 4; i++) box(P.xy, 0, i * XY_H / 4, XY_W, 1, 0, C_LINE, LV_OPA_60);
     for (int i = 0; i < TRAIL_N; i++) {

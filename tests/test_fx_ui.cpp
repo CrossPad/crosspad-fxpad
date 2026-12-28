@@ -196,3 +196,22 @@ TEST_CASE("ROUTE: the three outputs are whole, on the page, and a finger reaches
         cp_fxpad_set_out((cp_fx_out_t)o, was);
     }
 }
+
+TEST_CASE("PAD: holding a pad does not move the grid", "[ui]")
+{
+    lv_obj_t* root = screen();
+    cp_fxpad_set_tab(CP_FX_TAB_PAD);
+    lv_obj_t* hint = find_text(root, "HOLD A PAD");
+    REQUIRE(hint);
+    lv_obj_t* xy = lv_obj_get_parent(lv_obj_get_parent(hint));
+    lv_obj_t* line = lv_obj_get_child(xy, 0);   /* the first grid line */
+    auto where = [&] { run(40); lv_obj_update_layout(root); return what(line); };
+    const std::string idle = where();
+    cp_fxpad_pad(0, true, 100);
+    cp_fxpad_tick();
+    CHECK(where() == idle);
+    shot("pad_held");
+    cp_fxpad_pad(0, false, 0);
+    cp_fxpad_tick();
+    CHECK(where() == idle);
+}
