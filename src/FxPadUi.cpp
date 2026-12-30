@@ -553,18 +553,22 @@ lv_obj_t *cp_fxpad_create(lv_obj_t *parent) {
     P.dpx = P.dpy = P.dkey = P.dtail = -1; memset(P.dtxt, 0, sizeof P.dtxt);
     for (int8_t &f : P.padfx) f = -1;
     for (int i = 0; i < CP_FX_COUNT; i++) P.vel[i] = 76;   /* 60 % until the pad reports pressure */
-    P.root = box(parent, 0, 0, 320, 200, 0, C_BG, LV_OPA_COVER);
+    /* The panel's 320x200, in the middle of what a computer's window has more. */
+    P.root = box(parent, 0, 0, 0, 0, 0, C_BG, LV_OPA_COVER);
+    lv_obj_set_size(P.root, LV_PCT(100), LV_PCT(100));
+    lv_obj_t *panel = box(P.root, 0, 0, 320, 200, 0, 0, LV_OPA_TRANSP);
+    lv_obj_center(panel);
     for (int t = 0; t < 4; t++) {
-        lv_obj_t *b = box(P.root, 4 + t * 79, 4, 75, 32, 5, C_PANEL, LV_OPA_COVER);
+        lv_obj_t *b = box(panel, 4 + t * 79, 4, 75, 32, 5, C_PANEL, LV_OPA_COVER);
         lv_obj_t *l = txt(b, F14, C_DIM, 0, 0, TAB_NAME[t]); lv_obj_center(l);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, on_tab, LV_EVENT_SHORT_CLICKED, ud(t));
         P.tab[t] = b;
-        P.page[t] = box(P.root, XY_X, XY_Y, XY_W, XY_H, 0, 0, LV_OPA_TRANSP);
+        P.page[t] = box(panel, XY_X, XY_Y, XY_W, XY_H, 0, 0, LV_OPA_TRANSP);
         const int n = SK_N[t], gap = 4, w = (312 - (n - 1) * gap) / n;
         for (int i = 0; i < n; i++) {
             const sk_t k = SK_TAB[t][i];
-            lv_obj_t *kb = box(P.root, 4 + i * (w + gap), 164, w, 32, 5, C_PANEL, LV_OPA_COVER);
+            lv_obj_t *kb = box(panel, 4 + i * (w + gap), 164, w, 32, 5, C_PANEL, LV_OPA_COVER);
             lv_obj_t *kl = txt(kb, F10, C_TEXT, 0, 0, SK_NAME[k]); lv_obj_center(kl);
             lv_obj_add_flag(kb, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_event_cb(kb, on_sk, LV_EVENT_SHORT_CLICKED, ud(k));

@@ -1,7 +1,7 @@
 {
   "name": "FX Pad",
   "id": "fxpad",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "The board as a performance multi-effect: line 1/2, line 3/4, the mics and the computer through thirty-two effects in two banks the pads hold, an XY surface for their parameters; the one app of the fxpad firmware kit",
   "category": "audio",
   "icon": "fxpad.png",
@@ -18,6 +18,7 @@
     "crosspad-gui": ">=2.26.0,<3.0.0"
   },
   "changelog": [
+    "0.4.2: in a window of the PC simulator that is not 4:3 the screen covers the whole area, its 320x200 panel in the middle; the launcher showed beside it. Nothing changes at 320x240.",
     "0.4.1: PAD: holding a pad no longer shifts the grid by 2 px; the frame is drawn over the pad and takes no room in it.",
     "0.4.0: sends its own state to a computer that follows the CrossPad (CrossPad --follow, crosspad-gui twin/app_feed.h): what plays and moves on the CrossPad moves there. That copy plays, saves and switches nothing. Only while a computer follows. Needs crosspad-gui 2.26 and crosspad-core 2.65. ROUTE's lines follow the UI scale.",
     "0.3.0: its lengths go through crosspad-gui's UI scale (CP_S / cp_unscale), so the PC simulator draws it at its window's own resolution (--hires); nothing changes at 320x240. Requires gui 2.25.",
