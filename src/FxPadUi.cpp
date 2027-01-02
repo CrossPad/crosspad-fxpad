@@ -45,7 +45,7 @@ static const char *TAB_NAME[] = { "PAD", "FX", "EDIT", "ROUTE" };
 /* Soft keys: each tab's own, spread over the width. */
 enum sk_t { SK_HOLD, SK_SYNC, SK_WET, SK_TAP, SK_KILL, SK_LATCH, SK_BANK, SK_CLEAR, SK_EXIT,
             SK_SWAP, SK_LIN, SK_EXP, SK_SNAP, SK_TAIL, SK_DRY, SK_PRE, SK_MONO, SK_USB, SK_RCLR, SK_COUNT };
-static const char *SK_NAME[SK_COUNT] = { "HOLD","SYNC","WET","TAP","KILL","LATCH","BANK A","CLEAR","MAIN FW",
+static const char *SK_NAME[SK_COUNT] = { "HOLD","SYNC","WET","TAP","KILL","LATCH","BANK A","CLEAR","EXIT",
                                          "SWAP X/Y","LIN","EXP","SNAP","TAIL","THRU","PRE","MONO","USB REC","CLEAR" };
 static const sk_t SK_PAD[]   = { SK_HOLD, SK_SYNC, SK_WET, SK_TAP, SK_KILL };
 static const sk_t SK_FX[]    = { SK_LATCH, SK_BANK, SK_CLEAR, SK_EXIT };

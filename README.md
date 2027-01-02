@@ -31,6 +31,7 @@ cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir t
 ## Changelog
 
 - **0.4.2**: fix: fills a wide or tall window of the PC simulator, with the panel in the middle
+- **0.4.3**: leaving no longer names the main firmware: where it goes is the launcher, or the other slot on a CrossPad without one
 - **0.4.1**: PAD: holding a pad no longer shifts the grid by 2 px.
 - **0.4.0**: `CrossPad --follow` on the computer shows this app where the CrossPad has it, also when it is opened late
 - **0.3.0**: sharp at any window size on the PC simulator (`--hires`)
